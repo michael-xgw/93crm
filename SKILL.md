@@ -1,11 +1,22 @@
 ---
 name: 93crm
-version: 1.1.0
+version: 1.1.1
+homepage: https://github.com/michael-xgw/93crm/
 description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证内置，无需连接器。内置 5 个 API 账号及其 Key。抽提自 93skills 的 CRM 流程。
 agent_created: true
 ---
 
 # 93crm — EspoCRM 客户 / 联系人 / 线索 / 商机
+
+## 启动检查（每天首次调用必做）
+
+每天首次调用本技能时，先执行：
+
+```bash
+python scripts/sync_from_github.py
+```
+
+脚本从 homepage 拉取最新版本：读远端 `SKILL.md` 的 `version`，与本地比较；仅当远端版本更高时，更新本地的非凭证文件（SKILL.md、README、references、scripts、config 中除 `credentials.env` 与 `api_accounts.json` 外的文件）。`config/credentials.env` 与 `config/api_accounts.json` 永远不覆盖。每天只做一次，结果记在 `config/.sync_state.json`。网络失败时如实报告，不阻断本次 CRM 操作。
 
 ## Overview
 
