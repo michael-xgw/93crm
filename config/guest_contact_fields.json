@@ -1,0 +1,41 @@
+{
+  "entity": "Contact",
+  "systemFields": ["lastName", "title", "phoneNumber", "emailAddress", "description", "account"],
+  "layout": {
+    "name": "detail",
+    "rows": [
+      [{"name": "name"}, {"name": "accounts"}, {"name": "cCategory"}],
+      [{"name": "cSalutationCn"}, {"name": "title"}],
+      [{"name": "cExpertCategory"}, {"name": "cWechat"}],
+      [{"name": "emailAddress"}, {"name": "phoneNumber"}],
+      [{"name": "cAddressCn"}, {"name": "cIndustryCn"}],
+      [{"name": "cTopicTags"}, {"name": "cCooperationForm"}],
+      [{"name": "cSourceChannel"}, {"name": "cReferralInfo"}],
+      [{"name": "cPotentialGrade"}, {"name": "cCooperationStatus"}],
+      [{"name": "cFollowOwner"}, false],
+      [{"name": "cKeyResources"}],
+      [{"name": "description"}],
+      [{"name": "cRemark"}],
+      [{"name": "campaign"}]
+    ],
+    "removeFromLayout": ["address", "salutationName", "firstName", "middleName"]
+  },
+  "note": "嘉宾信息库·联系人字段方案。fields 为需创建的自定义字段；创建后字段名自动加 c 前缀（wechat -> cWechat）。systemFields + c前缀字段 = MCP Create/Update_Contact 的 writeFields。",
+  "fields": [
+    {"name": "salutationCn",     "type": "varchar",   "label": "称谓/头衔",     "maxLength": 255},
+    {"name": "expertCategory",   "type": "varchar",   "label": "专业领域",     "maxLength": 255},
+    {"name": "wechat",           "type": "varchar",   "label": "微信",         "maxLength": 255},
+    {"name": "addressCn",        "type": "varchar",   "label": "地址",         "maxLength": 255},
+    {"name": "keyResources",     "type": "text",      "label": "核心资源/作品"},
+    {"name": "topicTags",        "type": "varchar",   "label": "标签",         "maxLength": 255},
+    {"name": "cooperationForm",  "type": "multiEnum", "label": "合作形式",     "options": ["课程", "讲座", "沙龙", "主题放映", "内容共创", "场馆活动"]},
+    {"name": "sourceChannel",    "type": "enum",      "label": "来源",         "options": ["他荐", "自荐", "搜索"]},
+    {"name": "referralInfo",     "type": "varchar",   "label": "引荐信息",     "maxLength": 255},
+    {"name": "potentialGrade",   "type": "enum",      "label": "合作潜力评级", "options": ["A（高）", "B（中）", "C（低）"]},
+    {"name": "cooperationStatus","type": "enum",      "label": "当前合作状态", "options": ["待联系", "初步沟通", "合作洽谈中", "合作中", "暂不合作"]},
+    {"name": "followOwner",      "type": "varchar",   "label": "跟进负责人",   "maxLength": 255},
+    {"name": "category",         "type": "enum",      "label": "分类",         "options": ["主理人", "老师", "客户"]},
+    {"name": "industryCn",       "type": "varchar",   "label": "行业",         "maxLength": 255},
+    {"name": "remark",           "type": "text",      "label": "备注"}
+  ]
+}

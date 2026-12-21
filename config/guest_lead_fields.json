@@ -1,0 +1,32 @@
+{
+  "entity": "Lead",
+  "systemFields": ["lastName", "title", "accountName", "phoneNumber", "emailAddress", "website", "description", "status", "opportunityAmount"],
+  "layout": {
+    "names": ["detail", "detailSmall"],
+    "rows": [
+      [{"name": "name"}, {"name": "accountName"}, {"name": "title"}],
+      [{"name": "phoneNumber"}, {"name": "emailAddress"}, {"name": "cWechat"}],
+      [{"name": "website"}, {"name": "cAddressCn"}, {"name": "cSourceChannel"}],
+      [{"name": "cReferralInfo"}, {"name": "cTopicTags"}, {"name": "cIntentProduct"}],
+      [{"name": "cPotentialGrade"}, {"name": "cSalesStage"}, {"name": "cFollowOwner"}],
+      [{"name": "cNextFollowUpDate"}, {"name": "opportunityAmount"}, {"name": "status"}],
+      [{"name": "description"}],
+      [{"name": "cPublicRemark"}]
+    ],
+    "removeFromLayout": ["salutationName", "firstName", "middleName", "address", "addressStreet", "addressCity", "addressState", "addressCountry", "addressPostalCode", "source", "industry", "campaign", "doNotCall", "opportunityAmountConverted", "opportunityAmountCurrency", "acceptanceStatus", "acceptanceStatusMeetings", "acceptanceStatusCalls", "emailAddressIsOptedOut", "emailAddressIsInvalid", "phoneNumberIsOptedOut", "phoneNumberIsInvalid"]
+  },
+  "note": "销售型潜在客户字段方案。Contact=可合作专家（保留称谓/专家分类/核心资源/合作形式）；Lead=销售线索（不建专家型字段）。已删除 cReferralOrg、cRemark；cNextFollowUpDate 在 Lead 保留（销售必需）。字段名自动加 c 前缀。",
+  "fields": [
+    {"name": "wechat",           "type": "varchar",   "label": "微信",           "maxLength": 255},
+    {"name": "addressCn",        "type": "varchar",   "label": "地址",           "maxLength": 255},
+    {"name": "referralInfo",     "type": "varchar",   "label": "引荐信息",       "maxLength": 255},
+    {"name": "sourceChannel",    "type": "enum",      "label": "来源",           "options": ["他荐", "自荐", "搜索"]},
+    {"name": "topicTags",        "type": "varchar",   "label": "客户标签",       "maxLength": 255},
+    {"name": "intentProduct",    "type": "multiEnum", "label": "意向产品/服务",  "options": ["课程", "活动票务", "文创产品", "场地合作", "赞助", "其他"]},
+    {"name": "potentialGrade",   "type": "enum",      "label": "客户潜力评级",   "options": ["A（高）", "B（中）", "C（低）"]},
+    {"name": "salesStage",       "type": "enum",      "label": "销售阶段",       "options": ["待联系", "初步沟通", "需求确认", "报价中", "已成交", "暂不跟进"]},
+    {"name": "followOwner",      "type": "varchar",   "label": "跟进负责人",     "maxLength": 255},
+    {"name": "nextFollowUpDate", "type": "date",      "label": "下次跟进日期"},
+    {"name": "publicRemark",     "type": "text",      "label": "公开备注"}
+  ]
+}
