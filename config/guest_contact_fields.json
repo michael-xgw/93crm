@@ -12,7 +12,7 @@
       [{"name": "cTopicTags"}, {"name": "cCooperationForm"}],
       [{"name": "cSourceChannel"}, {"name": "cReferralInfo"}],
       [{"name": "cPotentialGrade"}, {"name": "cCooperationStatus"}],
-      [{"name": "cFollowOwner"}, false],
+      [{"name": "cFollowOwner"}, {"name": "cLastContactDate"}],
       [{"name": "cKeyResources"}],
       [{"name": "description"}],
       [{"name": "cRemark"}],
@@ -26,7 +26,7 @@
     {"name": "expertCategory",   "type": "varchar",   "label": "专业领域",     "maxLength": 255},
     {"name": "wechat",           "type": "varchar",   "label": "微信",         "maxLength": 255},
     {"name": "addressCn",        "type": "varchar",   "label": "地址",         "maxLength": 255},
-    {"name": "keyResources",     "type": "text",      "label": "核心资源/作品"},
+    {"name": "keyResources",     "type": "text",      "label": "核心资源"},
     {"name": "topicTags",        "type": "varchar",   "label": "标签",         "maxLength": 255},
     {"name": "cooperationForm",  "type": "multiEnum", "label": "合作形式",     "options": ["课程", "讲座", "沙龙", "主题放映", "内容共创", "场馆活动"]},
     {"name": "sourceChannel",    "type": "enum",      "label": "来源",         "options": ["他荐", "自荐", "搜索"]},
@@ -36,6 +36,7 @@
     {"name": "followOwner",      "type": "varchar",   "label": "跟进负责人",   "maxLength": 255},
     {"name": "category",         "type": "enum",      "label": "分类",         "options": ["主理人", "老师", "客户"]},
     {"name": "industryCn",       "type": "varchar",   "label": "行业",         "maxLength": 255},
+    {"name": "lastContactDate",  "type": "date",      "label": "上次联系"},
     {"name": "remark",           "type": "text",      "label": "备注"}
   ]
 }
