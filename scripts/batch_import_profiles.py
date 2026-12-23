@@ -297,12 +297,16 @@ def do_import(args):
                 o = p["opp"]
                 stage = STAGE_MAP.get(o.get("stage"), o.get("stage")) or "需求沟通"
                 # Create_Opportunity 的 writeFields 不含 contactId（foreign 字段会坏 tools/list），
-                # 商机不设 contactId，靠 name/description 关联联系人。
+                # 改由 Opportunity . Link Feature 用 MCP Link_Opportunity 关联联系人（hasMany contacts）。
                 opp_rec = {"name": o["name"], "stage": stage,
                            "closeDate": o.get("close_date") or "2027-01-01",
                            "cFollowOwner": "Michael", "description": o.get("desc", "")}
                 oid = mcp_call("Create_Opportunity", opp_rec)
                 rec["opportunityId"] = oid
+                result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+                mcp_call("Link_Opportunity", {"action": "link", "id": oid,
+                                              "link": "contacts", "foreignId": cid}, wrap=False)
+                rec["opp_linked"] = True
                 result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
             rec["ok"] = True
