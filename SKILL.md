@@ -1,6 +1,6 @@
 ---
 name: 93crm
-version: 2.0.4
+version: 2.0.5
 homepage: https://github.com/michael-xgw/93crm/
 description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证集中存根目录 .env（不 push），无需连接器。
 agent_created: true
@@ -14,7 +14,6 @@ agent_created: true
 
 - 命中词：`入库` + 联系方式/介绍文字或 CSV/文档；客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新。
 - 目标：EspoCRM `http://c.myzwen.com`，MCP + 原生 REST，凭证读根目录 `.env`（`.gitignore` 排除，不 push），**无需连接器**。
-- 独立维护，与 `93skills` 无派生/同步关系。
 - **删除安全（最高优先级）**：删除/归档不可逆操作前必须提醒确认、列出目标与范围，获明确同意才执行；批量删除二次确认；禁止拆成多次单条绕过。
 
 ## 启动检查（每天首次调用必做）
