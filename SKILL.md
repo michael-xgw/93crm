@@ -1,6 +1,6 @@
 ---
 name: 93crm
-version: 2.0.2
+version: 2.0.3
 homepage: https://github.com/michael-xgw/93crm/
 description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证集中存根目录 .env（不 push），无需连接器。
 agent_created: true
@@ -62,18 +62,23 @@ python scripts/pending_contacts.py done --names "会话名1,昵称2"
 `scripts/batch_import_profiles.py`，≥5 人必用；内置 ID JSON 解析、cWechat 幂等、emoji 冲突兜底、分步落盘断点续跑。**禁止「一次跑完、失败手工补」**。脚本 `mcp_call` 的 `wrap` 参数：`Create_*` 用默认 `wrap=True`（包 `{"record":...}`），`Update_*`/`Link_*` 必须 `wrap=False`（顶层直传 `{"id":...,"record":{...}}`），否则报 Schema validation failure。
 
 **阶段1 prepare**（只读微信 + CRM 查重）：
+
 ```bash
 python scripts/batch_import_profiles.py prepare --config profiles.json --material material.json
 ```
+
 - 取聊天 → 每人「最近10条按日 + 按月原始消息」素材；自动 `resolve-chat` 补昵称/微信；按 `cWechat` 查已有。
 - **必做**：编辑 `material.json` 每人的 `monthly_summary`，按月写语义概述（AI 人工阅读填写，不能省）。
 
 **阶段2 import**（100% MCP 写）：
+
 ```bash
 python scripts/batch_import_profiles.py import --material material.json --result batch_import_result.json
 ```
+
 - 建联系人 → Update 补全字段+沟通记录 → 建/复用客户 → `Link_Account` 关联 → 建商机。
 - `profiles.json` 配置（数组，每人一项）：
+
 ```json
 [{"wx_chat":"10.25", "nick":"🔺", "wechat":"-awexiho", "org":null,
   "category":"客户", "expert_category":"研学合作对接", "topic_tags":"研学 / 活动合作",
@@ -81,6 +86,7 @@ python scripts/batch_import_profiles.py import --material material.json --result
   "monthly_summary":{"2026-12":"语义概述"},
   "opp":{"name":"研学活动合作（🔺）", "stage":"待brief", "desc":"..."}}]
 ```
+
 - `wx_chat` 必填；`nick`/`wechat` 留空自动解析，但同一人多个会话名时 alias 可能不同，批量前核对 `cWechat`，必要时显式写 `wechat`；`org`/`opp` 无则跳过。
 
 ### 入库字段规则
@@ -88,12 +94,14 @@ python scripts/batch_import_profiles.py import --material material.json --result
 1. **查重**：`cWechat` 唯一键（名称有 emoji/重名问题）。组织按 name，商机按 name。
 2. **名称用昵称**：`lastName` 取通讯录 `nick_name`（如备注「京粹轩」昵称「桃子🍑」），不用备注名。
 3. **客户**：有组织名才建 Account；写 `accountId`，用 `Link_Account` 建多对多关联，回填 `cContactsLabel`。
-4. **纯 MCP 建**：`Create_Contact`/`Create_Opportunity` 已覆盖所需字段（含 `stage`/`closeDate`）；`amount` 为 currency、`contactId` 为 foreign，均不可进 writeFields（传了报 `Additional object properties are not allowed`），非必填可省略。商机靠 name/description 关联联系人；联系人分类用 `cCategory`（enum：主理人/老师/客户）。
+4. **纯 MCP 建 + Link**：`Create_Contact`/`Create_Opportunity` 已覆盖所需字段（含 `stage`/`closeDate`）；`amount` 为 currency、`contactId` 为 foreign，均不可进 writeFields（传了报 `Additional object properties are not allowed`）。商机建完后用 MCP `Link_Opportunity`（`action=link, id=<商机ID>, link=contacts, foreignId=<联系人ID>`）关联联系人；联系人分类用 `cCategory`（enum：主理人/老师/客户）。
+   - **限制**：Link Feature 仅支持 hasMany（`contacts`），belongsTo（`contact`/`account`）建 Feature 会 400 `validationFailure`；`Link_Opportunity` 写的是多对多 `contacts`，**不填主联系人 `contactId`/`contactName`**。若列表视图需显示主联系人，另走原生 REST `PUT /api/v1/Opportunity/{id}` `{"contactId":...,"accountId":...}`（可选）。
 5. **阶段映射**：CRM 仅 `需求沟通 / 报价/方案 / 成交 / 流失`；情报库阶段映射：待创作/待brief/新线索→需求沟通、待报价→报价/方案、已发布待结算→成交。直接写原值会 400。
 6. **沟通记录格式（强制）**：见下。
 7. **写后回读**：核验 createdById、accountId、沟通记录、阶段。
 
 **沟通记录标准格式**（`cCommunicationLog`）：
+
 ```
 【聊天记录｜新→旧｜前10条按日，其余按月概述】
 
@@ -104,6 +112,7 @@ python scripts/batch_import_profiles.py import --material material.json --result
 ## 按月概述
 **2026-12**：这段时期在谈什么、推进了什么、结论/待办（语义概述，非条数+代表消息）
 ```
+
 - ≤10 条的仅列按日，无「按月概述」段。
 - 清理 XML/图片/通话/打招呼占位；语音转写保留 `[语音]`。
 - **禁止**：按月只写「N 条 + 代表消息」——必须是语义概述。
@@ -120,7 +129,7 @@ python scripts/crm_mcp.py list      # 工具清单（工具集由服务端决定
 python scripts/crm_mcp.py call <工具> '{"key":"value"}'
 ```
 
-工具数 17：Account/Contact/Lead/Opportunity 各 Find/Read/Create/Update + `Link_Account`。鉴权只用 `X-Api-Key`；Basic 401、Bearer `Invalid access token`、OAuth 不支持。API 用户须有 `Mcp` scope 且关联 workbuddy 端点，否则 403——停止并提示管理员，不绕过。
+工具数 18：Account/Contact/Lead/Opportunity 各 Find/Read/Create/Update + `Link_Account` + `Link_Opportunity`。鉴权只用 `X-Api-Key`；Basic 401、Bearer `Invalid access token`、OAuth 不支持。API 用户须有 `Mcp` scope 且关联 workbuddy 端点，否则 403——停止并提示管理员，不绕过。
 
 ### 查询（自定义字段用 REST）
 
@@ -141,8 +150,10 @@ python scripts/crm_query.py Contact --select lastName cWechat --json
 
 ```bash
 python scripts/crm_mcp.py call Link_Account '{"action":"link","id":"<客户ID>","link":"contacts","foreignId":"<联系人ID>"}'
+python scripts/crm_mcp.py call Link_Opportunity '{"action":"link","id":"<商机ID>","link":"contacts","foreignId":"<联系人ID>"}'
 ```
-`action` 取 `link`/`unlink`。`Read_Account` 带 `selectFields` 报 500（工具侧缺陷），回读关联用 REST `GET /api/v1/Account/{id}/contacts`。
+
+`action` 取 `link`/`unlink`。`Read_Account` 带 `selectFields` 报 500（工具侧缺陷），回读关联用 REST `GET /api/v1/Account/{id}/contacts` 或 `GET /api/v1/Opportunity/{id}/contacts`。
 
 ---
 
@@ -161,9 +172,11 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -WithSqlcipher -Wit
 - 自检：`reader.ps1 self-test --require-sqlcipher`、`rion-wechat-cli.cmd status`（`live_read_ok=true`）。
 
 **安装后必须提示用户首次索引**（不索引则库空、入库无数据）：
+
 ```bash
 hub.sh db-index --scope sessions --session-type private,group --session-limit 200 --per-chat-limit 500 --since 2025-11-01 --out output/db-index-initial
 ```
+
 索引后建议 `profile-init` 个性化。
 
 ---
@@ -214,7 +227,7 @@ python scripts/crm_features.py list / entities
 
 - `writeFields` 只用通用基础字段白名单；personName/address/foreign 等复合字段会让 `tools/list` 整批报 `-32603`。currency 字段（如 `amount`）也不能进 writeFields。
 - `-32603 Unsupported feature value` 排查：比对 `/api/v1/McpFeature` 的 writeFields 与 `/api/v1/Metadata` 的 entityDefs.fields，移除 MISSING FIELD。Feature 合法状态 `Active`/`Inactive`。
-- 新增 Link Feature：`POST /api/v1/McpFeature`，`type=Link`、**`endpointId` 必填**（缺则 500 空 body）、`data={"entityType":"Account","links":[{"name":"contacts"}]}`；仅 hasMany/hasChildren 可 Link。
+- 新增 Link Feature：`POST /api/v1/McpFeature`，`type=Link`、**`endpointId` 必填**（缺则 500 空 body）、`data={"entityType":"<Entity>","links":[{"name":"contacts"}]}`；仅 hasMany/hasChildren 可 Link（belongsTo 报 400 `validationFailure`）。已配 `Account . Link`（`Link_Account`）与 `Opportunity . Link`（`Link_Opportunity`，`link=contacts`），工具总数 18。
 
 ---
 
