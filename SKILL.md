@@ -1,143 +1,230 @@
 ---
 name: 93crm
-version: 1.1.1
+version: 2.0.2
 homepage: https://github.com/michael-xgw/93crm/
-description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证内置，无需连接器。内置 5 个 API 账号及其 Key。抽提自 93skills 的 CRM 流程。
+description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证集中存根目录 .env（不 push），无需连接器。
 agent_created: true
 ---
 
 # 93crm — EspoCRM 客户 / 联系人 / 线索 / 商机
 
-## 启动检查（每天首次调用必做）
+## 做什么
 
-每天首次调用本技能时，先执行：
+**CRM库**：把含联系方式/介绍的文字、CSV、文档解析 → 查重 → 写入 EspoCRM；以及查询/创建/更新客户、联系人、线索、商机。
+
+- 命中词：`入库` + 联系方式/介绍文字或 CSV/文档；客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新。
+- 目标：EspoCRM `http://c.myzwen.com`，MCP + 原生 REST，凭证读根目录 `.env`（`.gitignore` 排除，不 push），**无需连接器**。
+- 独立维护，与 `93skills` 无派生/同步关系。
+- **删除安全（最高优先级）**：删除/归档不可逆操作前必须提醒确认、列出目标与范围，获明确同意才执行；批量删除二次确认；禁止拆成多次单条绕过。
+
+## 启动检查（每天首次调用必做）
 
 ```bash
 python scripts/sync_from_github.py
 ```
 
-脚本从 homepage 拉取最新版本：读远端 `SKILL.md` 的 `version`，与本地比较；仅当远端版本更高时，更新本地的非凭证文件（SKILL.md、README、references、scripts、config 中除 `credentials.env` 与 `api_accounts.json` 外的文件）。`config/credentials.env` 与 `config/api_accounts.json` 永远不覆盖。每天只做一次，结果记在 `config/.sync_state.json`。网络失败时如实报告，不阻断本次 CRM 操作。
+从 `homepage` 拉取远端 `SKILL.md` 版本，仅当远端更高时更新非凭证文件；**永不覆盖 `.env` 与 `config/.sync_state.json`**。每天只做一次，状态记 `config/.sync_state.json`；网络失败如实报告，不阻断本次操作。`SYNC_FORCE=1` 可强制复查。
 
-## Overview
+---
 
-只做一件事：**CRM库**——把含个人或公司联系方式、介绍的文字/CSV/文档，解析 → 查重 → 写入 EspoCRM；以及查询/创建/更新客户、联系人、线索、商机。
+## 一、主流程：画像入库（日常核心）
 
-命中词：`入库` + 联系方式/介绍文字或 CSV/文档；客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新。
+`入库` = **联系人 + 客户（Account）+ 商机**三者写入；缺失项跳过，不编造。
 
-默认目标：EspoCRM（`http://c.myzwen.com`），MCP + 原生 REST，凭证内置，**无需连接器**。
-
-**删除安全规则（最高优先级）**：任何删除/归档不可逆操作前必须先提醒用户确认、列出目标与范围，获明确同意才执行；批量删除二次确认；禁止拆成多次单条绕过。
-
-## Prerequisites
-
-1. **Python 3.9+**，仅标准库；`scripts/common.py` 不在本包内（CRM 脚本各自实现凭证读取与 HTTP，不依赖它）。
-2. 凭证在 `config/credentials.env`（环境变量同名项优先）：
-   - `CRM_ORIGIN`、`CRM_MCP_PATH`、`CRM_API_KEY`
-   - 管理员（配置 Feature / 自定义字段用）：`CRM_ADMIN_USER`、`CRM_ADMIN_PASS`、`CRM_MCP_ENDPOINT`
-   - 不输出 `CRM_API_KEY`。
-3. `config/api_accounts.json` 存有 5 个预设 API 账号（`richard`、`william`、`beibei`、`zhidong`、`david`）的用户 ID、独立 Key、统一密码、API 角色与端点 ID。使用其中任一账号时，把对应 `apiKey` 写入 `CRM_API_KEY` 或环境变量；不要在回复中输出 Key。
-4. 新建 API 账号标准流程（避免手工生成 Key）：管理员 REST `POST /api/v1/User`（`type=api`、`authMethod=ApiKey`、`rolesIds=[API 角色 ID]`）→ 系统自动生成 `apiKey` → `POST /api/v1/McpEndpoint/{endpointId}/users` 关联端点 → 切换 `CRM_API_KEY` → `crm_mcp.py diag` 验证。不要先把普通用户改成 API 用户再期待补发 Key；REST 的 `apiKey` 字段只读。
-5. 鉴权只用 `X-Api-Key`：API 用户对普通 REST 与 MCP 端点都认此头。Basic 返回 401、Bearer 返回 `Invalid access token`、OAuth grant 不受支持，不要走 OAuth。
-6. API 用户必须被授予 `Mcp` scope 且关联到 `workbuddy` 端点，否则 403 `No access to 'Mcp' scope.`——停止操作并提示管理员在后台勾选，不要改用其他鉴权兜底。
-7. 工具名/参数以 `crm_mcp.py list` 返回为准，不要臆测；创建/更新为外部写操作，先与目标确认再执行。
-
-## 核心流程
-
-### 1. 列工具（每次先做，工具集由服务端决定）
-
-```bash
-python scripts/crm_mcp.py list
+```
+① 筛人  pending_contacts.py list  → 默认 10 人
+② 画像  wechat-intelligence-hub person/chat-history（结合群聊）
+③ 入库  batch_import_profiles.py prepare → 填 monthly_summary → import
+④ 回读  核验 createdById / accountId / 沟通记录 / 阶段
+⑤ 标记  pending_contacts.py done --names "..."（避免重复入库）
 ```
 
-按返回的 `name` 与 `inputSchema` 调用：
+### ① 筛人
 
 ```bash
-python scripts/crm_mcp.py call <工具名> '{"key":"value"}'
+python scripts/pending_contacts.py list              # 默认前 10 人，--limit 指定
+python scripts/pending_contacts.py build              # 重建列表（排除规则见下）
+python scripts/pending_contacts.py done --names "会话名1,昵称2"
 ```
 
-诊断连接/权限：`python scripts/crm_mcp.py diag`。
+**排除规则**（build 时统一）：公众号/服务号、无聊天记录、实质消息 ≤2 条、CRM 已有（按 `cWechat`）、工具号（含「助手」）、群聊报名型（「首映-」）。
 
-### 2. 工具为空（工具数 0）= 端点未配置 Feature
+- 实质消息 = 去掉「我是XX」「你已添加了」「欢迎关注」「邀请入群」等系统话术及 XML 卡片后的条数。
+- 前提：CRM 的 `cWechat` 是纯 alias（不含 `（wxid xxx）` 后缀），None 的已补 alias。
+- 名单持久化在工作区 `pending_contacts.json`，不写进本文档；按最后联系倒序，默认一次 10 人。已排除者标 `status=excluded`，已入库标 `done`。
 
-不要逐个在后台 UI 点，用管理员 REST 批量配置：
+### ② 画像
+
+依赖 `wechat-intelligence-hub`（见「三、依赖与安装」）。用 `person <联系人> --refresh` + `chat-history`，有群聊发言的一并结合。
+
+### ③ 入库（两阶段脚本）
+
+`scripts/batch_import_profiles.py`，≥5 人必用；内置 ID JSON 解析、cWechat 幂等、emoji 冲突兜底、分步落盘断点续跑。**禁止「一次跑完、失败手工补」**。脚本 `mcp_call` 的 `wrap` 参数：`Create_*` 用默认 `wrap=True`（包 `{"record":...}`），`Update_*`/`Link_*` 必须 `wrap=False`（顶层直传 `{"id":...,"record":{...}}`），否则报 Schema validation failure。
+
+**阶段1 prepare**（只读微信 + CRM 查重）：
+```bash
+python scripts/batch_import_profiles.py prepare --config profiles.json --material material.json
+```
+- 取聊天 → 每人「最近10条按日 + 按月原始消息」素材；自动 `resolve-chat` 补昵称/微信；按 `cWechat` 查已有。
+- **必做**：编辑 `material.json` 每人的 `monthly_summary`，按月写语义概述（AI 人工阅读填写，不能省）。
+
+**阶段2 import**（100% MCP 写）：
+```bash
+python scripts/batch_import_profiles.py import --material material.json --result batch_import_result.json
+```
+- 建联系人 → Update 补全字段+沟通记录 → 建/复用客户 → `Link_Account` 关联 → 建商机。
+- `profiles.json` 配置（数组，每人一项）：
+```json
+[{"wx_chat":"10.25", "nick":"🔺", "wechat":"-awexiho", "org":null,
+  "category":"客户", "expert_category":"研学合作对接", "topic_tags":"研学 / 活动合作",
+  "source_channel":"他荐", "potential_grade":"A（高）", "last_contact_short":"261210",
+  "monthly_summary":{"2026-12":"语义概述"},
+  "opp":{"name":"研学活动合作（🔺）", "stage":"待brief", "desc":"..."}}]
+```
+- `wx_chat` 必填；`nick`/`wechat` 留空自动解析，但同一人多个会话名时 alias 可能不同，批量前核对 `cWechat`，必要时显式写 `wechat`；`org`/`opp` 无则跳过。
+
+### 入库字段规则
+
+1. **查重**：`cWechat` 唯一键（名称有 emoji/重名问题）。组织按 name，商机按 name。
+2. **名称用昵称**：`lastName` 取通讯录 `nick_name`（如备注「京粹轩」昵称「桃子🍑」），不用备注名。
+3. **客户**：有组织名才建 Account；写 `accountId`，用 `Link_Account` 建多对多关联，回填 `cContactsLabel`。
+4. **纯 MCP 建**：`Create_Contact`/`Create_Opportunity` 已覆盖所需字段（含 `stage`/`closeDate`）；`amount` 为 currency、`contactId` 为 foreign，均不可进 writeFields（传了报 `Additional object properties are not allowed`），非必填可省略。商机靠 name/description 关联联系人；联系人分类用 `cCategory`（enum：主理人/老师/客户）。
+5. **阶段映射**：CRM 仅 `需求沟通 / 报价/方案 / 成交 / 流失`；情报库阶段映射：待创作/待brief/新线索→需求沟通、待报价→报价/方案、已发布待结算→成交。直接写原值会 400。
+6. **沟通记录格式（强制）**：见下。
+7. **写后回读**：核验 createdById、accountId、沟通记录、阶段。
+
+**沟通记录标准格式**（`cCommunicationLog`）：
+```
+【聊天记录｜新→旧｜前10条按日，其余按月概述】
+
+## 最近 10 条（按日）
+- 12-10 17:11 我方：...
+- 12-10 17:10 对方：...      ← 新→旧，含时间戳+发言人
+
+## 按月概述
+**2026-12**：这段时期在谈什么、推进了什么、结论/待办（语义概述，非条数+代表消息）
+```
+- ≤10 条的仅列按日，无「按月概述」段。
+- 清理 XML/图片/通话/打招呼占位；语音转写保留 `[语音]`。
+- **禁止**：按月只写「N 条 + 代表消息」——必须是语义概述。
+
+---
+
+## 二、日常 CRM 操作
+
+### 连接与工具
 
 ```bash
-python scripts/crm_features.py list                      # 查看已配置
-python scripts/crm_features.py preset --level core       # 客户/联系人/线索/商机 × Find/Read/Create/Update（16 个）
-python scripts/crm_features.py add --entities Task,Meeting --types Find,Read
-python scripts/crm_features.py entities                   # 查看可配置实体
+python scripts/crm_mcp.py diag      # 连通性 + scope
+python scripts/crm_mcp.py list      # 工具清单（工具集由服务端决定，以返回为准）
+python scripts/crm_mcp.py call <工具> '{"key":"value"}'
 ```
 
-配置后重跑 `crm_mcp.py list` 确认。Feature 的 `writeFields` 只能用通用基础字段白名单，含 personName/address/foreign 等复合字段会让 `tools/list` 整批报 `-32603 Unsupported feature value.`（脚本已内置白名单）。
+工具数 17：Account/Contact/Lead/Opportunity 各 Find/Read/Create/Update + `Link_Account`。鉴权只用 `X-Api-Key`；Basic 401、Bearer `Invalid access token`、OAuth 不支持。API 用户须有 `Mcp` scope 且关联 workbuddy 端点，否则 403——停止并提示管理员，不绕过。
 
-### 3. 按自定义字段检索 / 提速（必用原生 REST）
+### 查询（自定义字段用 REST）
 
-MCP 的 `Find_Contact` 只支持 `textFilter`（名称/邮件/电话），无法筛自定义字段；逐个 `Read` 再本地过滤是 N+1、慢。改用 `scripts/crm_query.py` 走原生 REST，服务端 `where` 过滤 + `select` 裁剪，一次返回：
+MCP `Find_*` 仅支持 `textFilter`（名称/邮件/电话），无法筛自定义字段。用 `crm_query.py`：
 
 ```bash
-python scripts/crm_query.py Contact --where cCooperationForm contains 中法文化交流 --select lastName cPotentialGrade
-python scripts/crm_query.py Contact --where cTopicTags contains 中法 --where cPotentialGrade equals "A（高）"  # 多条件 AND
-python scripts/crm_query.py Contact --fields              # 列实体所有字段
-python scripts/crm_query.py Contact --select lastName cWechat --json  # 不设 where=全部，JSON 输出
+python scripts/crm_query.py Contact --where cWechat equals <wx> --select id lastName
+python scripts/crm_query.py Contact --where cTopicTags contains 中法 --where cPotentialGrade equals "A（高）"
+python scripts/crm_query.py Contact --fields
+python scripts/crm_query.py Contact --select lastName cWechat --json
 ```
 
-- `where` 格式 `字段 类型 值`，类型常用 `contains`/`equals`/`in`/`startsWith`；可重复 `--where` 组合 AND。multiEnum 字段（如 `cCooperationForm`）用 `contains` 匹配其中一项。
-- `select` 空格分隔多字段，脚本拼成逗号分隔单值。**关键坑**：EspoCRM 的 `select` 必须是 `select=a,b` 单值，方括号 `select[n]=` 会被忽略并返回全部 57 字段。
-- 原生 REST：`GET /api/v1/<Entity>?where[i][field]=...&where[i][type]=...&where[i][value]=...&select=a,b&limit=N`，`X-Api-Key` 鉴权。搜索用 GET（POST 根路径是创建、`/search` 返回 405）。
+- `where` 格式 `字段 类型 值`，类型 `contains`/`equals`/`in`/`startsWith`；重复 `--where` 为 AND。
+- `select` 空格分隔，脚本拼成 `select=a,b` 单值（方括号 `select[n]=` 会被忽略返回全部字段）。
+- 原生 REST：`GET /api/v1/<Entity>?where[i][field]=...&select=a,b&limit=N`。搜索用 GET（POST 根路径是创建、`/search` 返回 405）。
 
-### 4. 业务专属字段（嘉宾库）
-
-原生字段不够时用管理员 REST 建自定义字段 + 扩展 writeFields，走 `scripts/crm_fields.py`。字段清单外置：
-
-| 实体 | 配置文件 | 调用方式 |
-|---|---|---|
-| Contact（联系人 / 可合作专家） | `config/guest_contact_fields.json` | 不传 `--config`，默认 |
-| Account（客户 / 机构） | `config/guest_account_fields.json` | 显式 `--config config/guest_account_fields.json` |
-| Lead（潜在客户 / 销售线索） | `config/guest_lead_fields.json` | 显式 `--config config/guest_lead_fields.json` |
+### 关联
 
 ```bash
-python scripts/crm_fields.py create     # 默认 Contact：批量建字段（幂等）→ rebuild → 同步进 Create/Update writeFields
+python scripts/crm_mcp.py call Link_Account '{"action":"link","id":"<客户ID>","link":"contacts","foreignId":"<联系人ID>"}'
+```
+`action` 取 `link`/`unlink`。`Read_Account` 带 `selectFields` 报 500（工具侧缺陷），回读关联用 REST `GET /api/v1/Account/{id}/contacts`。
+
+---
+
+## 三、依赖与安装（首次使用）
+
+本技能依赖 `wechat-intelligence-hub`（画像入库需从微信情报库读会话/联系人/商机/沟通记录）。
+
+```bash
+git clone --depth 50 https://github.com/Rion-Wu-tech/wechat-intelligence-hub.git
+cd wechat-intelligence-hub
+powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -WithSqlcipher -WithHtml -Agent workbuddy
+```
+
+- PowerShell 5.1 引号剥离坑：若 Python 检查报 SyntaxError，把 `"64bit"` 改 `chr(54)+chr(52)`、f-string 改拼接。
+- 报 `Already exists` 静默退出（exit 3）：删残留 `~/.codex/bin/rion-wechat-{cli,reader,access}.cmd` 后重装。
+- 自检：`reader.ps1 self-test --require-sqlcipher`、`rion-wechat-cli.cmd status`（`live_read_ok=true`）。
+
+**安装后必须提示用户首次索引**（不索引则库空、入库无数据）：
+```bash
+hub.sh db-index --scope sessions --session-type private,group --session-limit 200 --per-chat-limit 500 --since 2025-11-01 --out output/db-index-initial
+```
+索引后建议 `profile-init` 个性化。
+
+---
+
+## 四、配置与排障
+
+### 凭证与账号（根目录 `.env`，DO NOT PUSH）
+
+- 全部凭证集中根目录 `.env`，模板为 `.env.example`；优先级：环境变量 > `.env`；统一由 `scripts/cred.py` 读取，脚本不打印密钥。
+- `.env` 已列入 `.gitignore` 与同步脚本 `PROTECTED`，**绝不 push / 不外传**。
+- 键名：
+  - MCP 用户：`CRM_ORIGIN`、`CRM_MCP_PATH`、`CRM_API_KEY`
+  - 管理员：`CRM_ADMIN_USER`、`CRM_ADMIN_PASS`、`CRM_MCP_ENDPOINT`、`CRM_API_ROLE_ID`
+  - 5 个预置账号：`CRM_SHARED_PASSWORD` + `CRM_USER_{RICHARD,WILLIAM,BEIBEI,ZHIDONG,DAVID}_{ID,API_KEY}`
+- **新建 API 账号**：管理员 REST `POST /api/v1/User`（`type=api`、`authMethod=ApiKey`、`rolesIds=[API角色ID]`）→ 系统自动生成 Key → `POST /api/v1/McpEndpoint/{id}/users` 关联端点 → 切换 `CRM_API_KEY` → `diag` 验证。不要改普通用户再期待补发 Key（REST 的 `apiKey` 只读）。
+- 扩展升级（如 MCP 插件 0.5.0）**无需重建端点**：覆盖安装保留数据；升级后跑 `diag` + `list` 验证工具数，异常时排查 Feature 失效字段而非重建。
+
+### 字段与布局
+
+`scripts/crm_fields.py` 管理自定义字段（清单在 `config/guest_{contact,account,lead}_fields.json`）：
+
+```bash
+python scripts/crm_fields.py create                                        # Contact：建字段→rebuild→同步 writeFields
 python scripts/crm_fields.py --config config/guest_account_fields.json create   # Account
 python scripts/crm_fields.py --config config/guest_lead_fields.json create      # Lead
-python scripts/crm_fields.py list       # 查看已建自定义字段；Account 同样加 --config
-python scripts/crm_fields.py sync-wf    # 仅同步字段到 MCP 工具 writeFields
-python scripts/crm_fields.py layout     # 按配置重排编辑布局，让字段出现在 create/detail 界面
-python scripts/crm_fields.py rebuild    # 仅重建元数据
+python scripts/crm_fields.py layout                                        # 重排布局（字段建好≠界面可见）
+python scripts/crm_fields.py sync-wf / rebuild / list
 ```
 
-`--config` 可放子命令前后；不传时保持原 Contact 行为兼容。布局备份按实体写入 `config/<entity>_layout_backup.json`（如 `account_layout_backup.json`）。
+- 创建端点 `POST /api/v1/Admin/fieldManager/<Entity>`（非 EntityManager/action/*）；字段名自动加 `c` 前缀。
+- 创建/编辑页走 `detail`（`create`/`edit` 端点 404）；`detailSmall` 独立需单独同步；界面旧字段是浏览器缓存，Ctrl+F5。
+- enum/multiEnum 的 `options` 用中文原值；multiEnum 在参数是字符串数组，enum 单值。
+- **原生字段无法真删**：`amount`/`closeDate` 等只能从布局移除，数据仍在；需保留语义用新 varchar（如 `cFollowOwner`）。
+- `contacts`（hasMany）无法改中文标签 → 用 varchar `cContactsLabel` 存显示名，与原生关联并存。
+- date 显示「Nov 02」是前端固有，改全局 `dateFormat` 无效 → 用 `cLastContactShort`（varchar 如 `261102`）。
+- **枚举改造顺序**：过渡选项（含旧值）→ 迁移旧值 → 最终选项。顺序错 400。
+- enum 写入值必须在 options 内，否则 400。
 
-- **字段建好 ≠ 界面可见**：自定义字段不会自动出现在创建/编辑页，必须写 layout（`crm_fields.py layout`）。最易漏的一步。
-- **创建页走 `detail` 布局**：`Account/layout/create`、`edit` 端点均 404；创建/编辑页复用 `detail`。服务端更新后界面仍是旧字段是浏览器缓存，Ctrl+F5 硬刷新。
-- **小屏布局需单独同步**：`detailSmall` 独立，不随 `detail` 变。配置里用 `layout.names`（如 `["detail","detailSmall"]`）列多个布局，逐个写入并分别备份；不传 `names` 按单个 `name`（默认 `detail`）处理。
-- 创建端点：`POST /api/v1/Admin/fieldManager/<Entity>`（**不是** EntityManager/action/*，那些 404）；字段名自动加 `c` 前缀（`wechat` → `cWechat`）。
-- enum/multiEnum 的 `options` 必须是中文原始值；multiEnum 在工具参数中是字符串数组，enum 是单值。
-- 改字段清单后重跑 `create`（幂等，已存在跳过），最后 `crm_mcp.py list` 确认工具数未掉。详见 `references/crm_mcp.md`。
+### Feature 配置
 
-**Account 定稿字段（10 个）**：`cOrgType`、`cIndustryCn`、`cAddressCn`、`cSourceChannel`、`cActivityDirection`、`cTopicTags`、`cPotentialGrade`、`cCooperationStatus`、`cFollowOwner`、`cPublicRemark`。已删除 `cReferralOrg`、`cRemark`；`引荐人机构` 由 `Contact.cReferralInfo` 承载，`内部备注` 在 Account 导入时忽略。系统字段保留 `name`/`description`/`emailAddress`/`phoneNumber`/`website`；原生 `type`/`industry`/`billingAddress`/`shippingAddress`/`sicCode`/`campaign` 从布局移除。
-
-**Lead 定稿字段（11 个，销售型）**：`cWechat`、`cAddressCn`、`cReferralInfo`、`cSourceChannel`、`cTopicTags`、`cIntentProduct`、`cPotentialGrade`、`cSalesStage`、`cFollowOwner`、`cNextFollowUpDate`、`cPublicRemark`。定位区分：**Contact = 可合作专家**（保留称谓/专家分类/核心资源/合作形式），**Lead = 销售线索**（不建专家型字段）。不建 `cReferralOrg`、`cRemark`；`cNextFollowUpDate` 在 Lead 保留（销售必需）。系统字段保留 `lastName`/`title`/`accountName`/`phoneNumber`/`emailAddress`/`website`/`description`/`status`/`opportunityAmount`；原生 `salutationName`/`firstName`/`middleName`/`address*`/`source`/`industry`/`campaign`/opt-out 从布局移除。
-
-### 5. CSV 批量入库（联系人）
-
-`scripts/crm_import_contacts.py` 把《嘉宾信息库模板.csv》批量写入 Contact：
+工具数 0 = 端点未配 Feature，用管理员 REST 批量配置（不要逐个 UI 点）：
 
 ```bash
-python scripts/crm_import_contacts.py --csv D:/副本嘉宾信息库模板.csv --dry-run
-python scripts/crm_import_contacts.py --csv D:/副本嘉宾信息库模板.csv
+python scripts/crm_features.py preset --level core   # 客户/联系人/线索/商机 × Find/Read/Create/Update
+python scripts/crm_features.py add --entities Task,Meeting --types Find,Read
+python scripts/crm_features.py list / entities
 ```
 
-- 一一对应优先；无对应列时"就近"落字段并加标签：职务/专业身份、首次接触活动、是否往期来宾、下次跟进日期、内部/公开备注 → `cRemark`；可提供内容 → `cKeyResources`（加「可提供内容：」前缀）；邮箱列实为地址 → `cAddressCn`；引荐人 + 引荐机构 → `cReferralInfo`。
-- 枚举/多选遇 CSV 新值自动扩展 options 并 rebuild：`cSourceChannel` 加「内部推荐」，`cCooperationForm` 加「国际文化交流/中法文化交流/剧场论坛/专题对话」。
-- 「单位/机构」查重后自动建 Account 并写 `accountId`；按姓名查重，重复跳过。
-- **坑**：Contact 原生 `title` 是 `notStorable` 的账户角色字段，只有关联 Account 时才写进 `accountsColumns.role`；无机构记录时该值会丢，脚本已改为就近写 `cRemark`。
+- `writeFields` 只用通用基础字段白名单；personName/address/foreign 等复合字段会让 `tools/list` 整批报 `-32603`。currency 字段（如 `amount`）也不能进 writeFields。
+- `-32603 Unsupported feature value` 排查：比对 `/api/v1/McpFeature` 的 writeFields 与 `/api/v1/Metadata` 的 entityDefs.fields，移除 MISSING FIELD。Feature 合法状态 `Active`/`Inactive`。
+- 新增 Link Feature：`POST /api/v1/McpFeature`，`type=Link`、**`endpointId` 必填**（缺则 500 空 body）、`data={"entityType":"Account","links":[{"name":"contacts"}]}`；仅 hasMany/hasChildren 可 Link。
 
-## Output Expectations
+---
+
+## 输出约定
 
 - 报告调用的工具与结果；写操作说明目标记录与字段。
-- 不输出 `CRM_API_KEY` 值。
-- 403 等权限错误如实报告并给出后台操作建议，不尝试绕过。
+- **不输出 `.env` 中任何密钥值**。
+- 403 等权限错误如实报告并给出后台操作建议，不绕过。
+- **删除安全**：见开头最高优先级规则。
 
 ## 团队说明
 
-**维护人：Michael。仅团队内部使用，禁止对外分享。** `config/credentials.env` 含团队共享凭证，外泄即等于泄露 EspoCRM 访问权。详见 `README_团队内部使用.txt`。
+**维护人：Michael。仅团队内部使用，禁止对外分享。** 根目录 `.env` 含团队共享凭证（含管理员账号），外泄即等于泄露 EspoCRM 访问权；详见 `README_团队内部使用.txt`。GitHub 仓库 `https://github.com/michael-xgw/93crm/` 不含任何凭证。

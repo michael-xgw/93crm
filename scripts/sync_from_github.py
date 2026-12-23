@@ -2,7 +2,7 @@
 
 - Runs at most once per day (state in config/.sync_state.json).
 - Compares remote SKILL.md version with local; pulls only when remote is newer.
-- Never overwrites config/credentials.env or config/api_accounts.json.
+- Never overwrites .env or config/.sync_state.json.
 - Uses only Python stdlib; GitHub API via urllib (proxy env respected).
 """
 
@@ -19,7 +19,7 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parents[1]
 STATE_PATH = SKILL_DIR / "config" / ".sync_state.json"
 SKILL_MD = SKILL_DIR / "SKILL.md"
-PROTECTED = {"config/credentials.env", "config/api_accounts.json"}
+PROTECTED = {".env", "config/.sync_state.json"}
 
 
 def homepage() -> str:

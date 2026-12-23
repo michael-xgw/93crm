@@ -4,8 +4,8 @@
 
 - 端点：`http://c.myzwen.com/api/v1/Mcp/workbuddy`
 - API 用户：`api`，类型 API，验证方式 API 秘钥（32 位 hex）
-- 配置键（`config/credentials.env`）：`CRM_ORIGIN` / `CRM_MCP_PATH` / `CRM_API_KEY`
-- 环境变量同名可覆盖。
+- 配置键（根目录 `.env`）：`CRM_ORIGIN` / `CRM_MCP_PATH` / `CRM_API_KEY`
+- 环境变量同名可覆盖；`.env` 已列入 `.gitignore`，禁止 push。
 
 ## 鉴权结论（实测）
 
@@ -78,7 +78,7 @@ python scripts/crm_mcp.py raw <method> '{}'           # 原始 JSON-RPC
 
 ## 安全
 
-- 不打印 `CRM_API_KEY`；分享技能包时模板内该值为空，实际凭证仅在 `credentials.env`。
+- 不打印 `CRM_API_KEY`；分享技能包时 `.env` 不随仓库发布，实际凭证仅存本地根目录 `.env`。
 - 创建/更新 CRM 记录属外部写操作：目标与内容确认后再执行，不发送半成品。
 
 ## 协议与端点要点（实测）
@@ -152,7 +152,7 @@ python scripts/crm_features.py remove --entities Lead --types Update
 | cKeyResources / cRemark | text | 核心资源/作品、备注 |
 | cTopicTags | varchar | 标签 |
 | cCooperationForm | multiEnum | 课程/讲座/沙龙/主题放映/内容共创/场馆活动 |
-| cSourceChannel | enum | 他荐/自荐/搜索 |
+| cSourceChannel | enum | 上门/小红书/公众号/电话/他荐/其他 |
 | cReferralInfo | varchar | 引荐信息 |
 | cPotentialGrade | enum | A（高）/B（中）/C（低） |
 | cCooperationStatus | enum | 待联系/初步沟通/合作洽谈中/合作中/暂不合作 |
@@ -169,7 +169,7 @@ python scripts/crm_features.py remove --entities Lead --types Update
 | cOrgType | enum | 机构类型：合作机构/媒体/高校/企业/政府部门/文化机构/其他 |
 | cIndustryCn | varchar | 行业/领域（中文字段，替代原生英文 `industry`） |
 | cAddressCn | varchar | 地址（替代原生复合地址） |
-| cSourceChannel | enum | 来源：他荐/自荐/搜索 |
+| cSourceChannel | enum | 来源：上门/小红书/公众号/电话/他荐/其他 |
 | cActivityDirection | multiEnum | 适配活动方向：课程/讲座/沙龙/主题放映/内容共创/场馆活动 |
 | cTopicTags | varchar | 标签 |
 | cPotentialGrade | enum | A（高）/B（中）/C（低） |
@@ -192,7 +192,7 @@ python scripts/crm_features.py remove --entities Lead --types Update
 | cWechat | varchar | 微信（联系方式，保留） |
 | cAddressCn | varchar | 地址（替代原生 address*） |
 | cReferralInfo | varchar | 引荐信息（引荐人 + 引荐机构合并） |
-| cSourceChannel | enum | 来源：他荐/自荐/搜索 |
+| cSourceChannel | enum | 来源：上门/小红书/公众号/电话/他荐/其他 |
 | cTopicTags | varchar | 客户标签（原主题标签改销售语义） |
 | cIntentProduct | multiEnum | 意向产品/服务：课程/活动票务/文创产品/场地合作/赞助/其他 |
 | cPotentialGrade | enum | 客户潜力评级：A（高）/B（中）/C（低） |
@@ -206,21 +206,12 @@ python scripts/crm_features.py remove --entities Lead --types Update
 
 实测：11 字段 HTTP 200、`rebuild` 200；`Create_Lead`/`Update_Lead` writeFields 各 21 字段；`detail` 与 `detailSmall` 均字段齐全、应移除字段无残留；工具总数仍 16。布局备份 `config/lead_layout_backup.json`、`config/lead_detailSmall_layout_backup.json`。
 
-### CSV 批量导入与枚举扩展
+### 枚举选项扩展（实测）
 
-脚本：`scripts/crm_import_contacts.py`，把《嘉宾信息库模板.csv》批量写入 Contact。`--dry-run` 预演映射；正式运行按姓名查重。
-
-```bash
-python scripts/crm_import_contacts.py --csv D:/副本嘉宾信息库模板.csv --dry-run
-python scripts/crm_import_contacts.py --csv D:/副本嘉宾信息库模板.csv
-```
-
-枚举字段选项扩展（实测）：先 `GET /api/v1/Admin/fieldManager/<Entity>/<field>` 取定义，再
-`PUT /api/v1/Admin/fieldManager/<Entity>/<field>` 带 `{"type":..., "options":[...], "label":...}`（multiEnum 保留 `storeArrayValues: true`），最后 `POST /api/v1/Admin/rebuild`。本次扩展：`cSourceChannel` 加「内部推荐」；`cCooperationForm` 加「国际文化交流/中法文化交流/剧场论坛/专题对话」。
-
-字段就近规则：职务/专业身份、首次接触活动、是否往期来宾、下次跟进日期、内部/公开备注 → `cRemark`；可提供内容 → `cKeyResources`（加前缀）；邮箱列（实为地址）→ `cAddressCn`；引荐人 + 引荐机构 → `cReferralInfo`；单位/机构 → 建 Account 并写 `accountId`。
-
-**坑**：Contact 原生 `title` 元数据为 `notStorable: true`，是账户角色字段；只在带 `accountId` 时写入 `accountsColumns.role`。无机构记录时直接写 `title` 会被静默丢弃，脚本已改为就近写 `cRemark`。
+先 `GET /api/v1/Admin/fieldManager/<Entity>/<field>` 取定义，再
+`PUT /api/v1/Admin/fieldManager/<Entity>/<field>` 带 `{"type":..., "options":[...], "label":...}`（multiEnum 保留 `storeArrayValues: true`），最后 `POST /api/v1/Admin/rebuild`。
+**改造顺序**：过渡选项（含旧值）→ 迁移旧值 → 最终选项。顺序错会 400。
+当前 `cSourceChannel` 选项：上门 / 小红书 / 公众号 / 电话 / 他荐 / 其他。
 
 ### 字段建好 ≠ 界面可见（必配 layout）
 

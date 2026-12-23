@@ -7,7 +7,7 @@ MCP 的 Find_Contact 只支持 textFilter（名称/邮件/电话），无法按�
   GET /api/v1/<Entity>?where[i][field]=...&where[i][type]=...&where[i][value]=...&select[j]=...
 一次请求由服务端完成过滤与字段裁剪，响应更快、传输更小。
 
-鉴权：X-Api-Key（同 crm_mcp.py）。凭证读 config/credentials.env（CRM_ORIGIN / CRM_API_KEY）。
+鉴权：X-Api-Key（同 crm_mcp.py）。凭证读根目录 .env（CRM_ORIGIN / CRM_API_KEY）。
 
 用法：
   # 按自定义字段筛（contains / equals / in / startsWith 等）
@@ -28,21 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1]
-CRED = SKILL / "config" / "credentials.env"
-
-
-def load_cred() -> dict:
-    vals = {}
-    if CRED.exists():
-        for line in CRED.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                vals[k.strip()] = v.strip().strip('"').strip("'")
-    for k in ("CRM_ORIGIN", "CRM_API_KEY"):
-        if k in os.environ:
-            vals[k] = os.environ[k]
-    return vals
+from cred import load_cred  # noqa: E402
 
 
 def origin(c: dict) -> str:

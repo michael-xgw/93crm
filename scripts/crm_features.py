@@ -4,7 +4,7 @@
 
 前置：McpEndpoint 已创建且 Active，API 用户已关联到该端点。
 鉴权：管理员账号 Basic Auth（不是 X-Api-Key；API 用户无权读写 McpFeature 实体）。
-配置从 credentials.env 读取：CRM_ORIGIN / CRM_ADMIN_USER / CRM_ADMIN_PASS / CRM_MCP_ENDPOINT。
+配置从根目录 .env 读取：CRM_ORIGIN / CRM_ADMIN_USER / CRM_ADMIN_PASS / CRM_MCP_ENDPOINT。
 
 用法：
   python crm_features.py list                              # 列出当前端点全部 feature
@@ -25,8 +25,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1]
-CRED = SKILL / "config" / "credentials.env"
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cred import load_cred  # noqa: E402
+
 ENDPOINT_FALLBACK = "c5664ccb222fa72a3"
 
 # 预置组合；full 覆盖日常 CRM 高频操作；readonly 只读。
@@ -51,20 +54,6 @@ TYPE_DATA = {
     "RecordStream": {},
     "CreatePost": {},
 }
-
-
-def load_cred() -> dict:
-    vals = {}
-    if CRED.exists():
-        for line in CRED.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                vals[k.strip()] = v.strip().strip('"').strip("'")
-    import os
-    for k in ("CRM_ORIGIN", "CRM_ADMIN_USER", "CRM_ADMIN_PASS", "CRM_MCP_ENDPOINT"):
-        if k in os.environ:
-            vals[k] = os.environ[k]
-    return vals
 
 
 class CrmAdmin:

@@ -4,7 +4,7 @@
 
 鉴权：EspoCRM API 用户用 X-Api-Key 头（不是 Basic/Bearer）。
 协议：MCP Streamable HTTP（JSON-RPC 2.0），initialize -> notifications/initialized -> tools/*。
-凭证从 config/credentials.env 读取（CRM_ORIGIN / CRM_MCP_PATH / CRM_API_KEY），不打印密钥。
+凭证从根目录 .env 读取（CRM_ORIGIN / CRM_MCP_PATH / CRM_API_KEY），不打印密钥。
 
 用法：
   python crm_mcp.py diag                       # 连通性诊断：打印鉴权与 scope 状态
@@ -19,22 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1]
-CRED = SKILL / "config" / "credentials.env"
-
-
-def load_cred() -> dict:
-    vals = {}
-    if CRED.exists():
-        for line in CRED.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                vals[k.strip()] = v.strip().strip('"').strip("'")
-    import os
-    for k in ("CRM_ORIGIN", "CRM_MCP_PATH", "CRM_API_KEY"):
-        if k in os.environ:
-            vals[k] = os.environ[k]
-    return vals
+from cred import load_cred  # noqa: E402
 
 
 class CrmMcp:

@@ -1,0 +1,10 @@
+# 凭证与本地状态：绝不 push
+.env
+config/credentials.env
+config/api_accounts.json
+config/.sync_state.json
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
