@@ -1,6 +1,6 @@
 ---
 name: 93crm
-version: 2.0.3
+version: 2.0.4
 homepage: https://github.com/michael-xgw/93crm/
 description: 93号院 CRM 专用技能。当用户提到客户、联系人、嘉宾、线索、商机、CRM 查询/创建/更新，或要把含联系方式/介绍的文字、CSV、文档入库到 EspoCRM 时使用。通过 MCP + 原生 REST 管理客户(Account)/联系人(Contact)/线索(Lead)/商机(Opportunity)，凭证集中存根目录 .env（不 push），无需连接器。
 agent_created: true
@@ -94,8 +94,9 @@ python scripts/batch_import_profiles.py import --material material.json --result
 1. **查重**：`cWechat` 唯一键（名称有 emoji/重名问题）。组织按 name，商机按 name。
 2. **名称用昵称**：`lastName` 取通讯录 `nick_name`（如备注「京粹轩」昵称「桃子🍑」），不用备注名。
 3. **客户**：有组织名才建 Account；写 `accountId`，用 `Link_Account` 建多对多关联，回填 `cContactsLabel`。
-4. **纯 MCP 建 + Link**：`Create_Contact`/`Create_Opportunity` 已覆盖所需字段（含 `stage`/`closeDate`）；`amount` 为 currency、`contactId` 为 foreign，均不可进 writeFields（传了报 `Additional object properties are not allowed`）。商机建完后用 MCP `Link_Opportunity`（`action=link, id=<商机ID>, link=contacts, foreignId=<联系人ID>`）关联联系人；联系人分类用 `cCategory`（enum：主理人/老师/客户）。
-   - **限制**：Link Feature 仅支持 hasMany（`contacts`），belongsTo（`contact`/`account`）建 Feature 会 400 `validationFailure`；`Link_Opportunity` 写的是多对多 `contacts`，**不填主联系人 `contactId`/`contactName`**。若列表视图需显示主联系人，另走原生 REST `PUT /api/v1/Opportunity/{id}` `{"contactId":...,"accountId":...}`（可选）。
+4. **纯 MCP 建 + Link（100% 纯 MCP 可闭环）**：`Create_Contact`/`Create_Opportunity` 已覆盖所需字段（含 `stage`/`closeDate`）；商机建完后用 MCP `Link_Opportunity`（`action=link, id=<商机ID>, link=contacts, foreignId=<联系人ID>`）关联联系人；联系人分类用 `cCategory`（enum：主理人/老师/客户）。
+   - **为什么不用 `contactId`**：商机列表/详情布局显示的是 hasMany `contacts`，不是主联系人 `contactName`；`Link_Opportunity` 写入 `contacts` 即完全满足界面可见与关联查询，无需 REST 补关联。
+   - **ext-mcp 限制（实测）**：`contactId`/`accountId` 属 belongsTo，即使加进 `Opportunity . Create/Update` 的 `writeFields` 也不会破坏 `tools/list`，但服务端生成 inputSchema 时会过滤掉 link 字段，调用仍报 `Additional object properties are not allowed`；belongsTo 建 `Link` Feature 报 400 `validationFailure`。勿在这两条路上浪费时间。
 5. **阶段映射**：CRM 仅 `需求沟通 / 报价/方案 / 成交 / 流失`；情报库阶段映射：待创作/待brief/新线索→需求沟通、待报价→报价/方案、已发布待结算→成交。直接写原值会 400。
 6. **沟通记录格式（强制）**：见下。
 7. **写后回读**：核验 createdById、accountId、沟通记录、阶段。
@@ -225,7 +226,7 @@ python scripts/crm_features.py add --entities Task,Meeting --types Find,Read
 python scripts/crm_features.py list / entities
 ```
 
-- `writeFields` 只用通用基础字段白名单；personName/address/foreign 等复合字段会让 `tools/list` 整批报 `-32603`。currency 字段（如 `amount`）也不能进 writeFields。
+- `writeFields` 只用通用基础字段白名单；personName/address 等复合字段会让 `tools/list` 整批报 `-32603`；currency（如 `amount`）与 belongsTo（`contactId`/`accountId`）会被 inputSchema 过滤掉，写了也不生效。
 - `-32603 Unsupported feature value` 排查：比对 `/api/v1/McpFeature` 的 writeFields 与 `/api/v1/Metadata` 的 entityDefs.fields，移除 MISSING FIELD。Feature 合法状态 `Active`/`Inactive`。
 - 新增 Link Feature：`POST /api/v1/McpFeature`，`type=Link`、**`endpointId` 必填**（缺则 500 空 body）、`data={"entityType":"<Entity>","links":[{"name":"contacts"}]}`；仅 hasMany/hasChildren 可 Link（belongsTo 报 400 `validationFailure`）。已配 `Account . Link`（`Link_Account`）与 `Opportunity . Link`（`Link_Opportunity`，`link=contacts`），工具总数 18。
 
